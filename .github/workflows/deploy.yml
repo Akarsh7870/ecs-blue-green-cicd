@@ -1,0 +1,22 @@
+name: Deploy to ECS (Blue-Green)
+on: { push: { branches: [ main ] } }
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with: { aws-region: eu-west-1, role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE }} }
+      - uses: aws-actions/amazon-ecr-login@v2
+      - name: Build and push image
+        run: |
+          docker build -t $ECR_REGISTRY/app:$GITHUB_SHA .
+          docker push $ECR_REGISTRY/app:$GITHUB_SHA
+        env: { ECR_REGISTRY: "${{ steps.login-ecr.outputs.registry }}" }
+      - name: Render task definition and deploy with CodeDeploy blue-green
+        uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+        with:
+          service: app-service
+          cluster: prod-cluster
+          task-definition: task-definition.json
+          wait-for-service-stability: true
